@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOC Dashboard</title>
+    <!-- Load Tailwind CSS for professional styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; } /* Dark SOC Theme */
+    </style>
+</head>
+<body class="p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 flex justify-between items-center border-b border-gray-700 pb-4">
+            <div>
+                <h1 class="text-3xl font-bold text-white tracking-wider">CYBER-INCIDENT <span class="text-blue-500">LOGGER</span></h1>
+                <p class="text-gray-400 mt-1">Real-time Threat Intelligence & Mitigation</p>
+            </div>
+            <button onclick="loadIncidents()" class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded shadow transition">
+                ↻ Refresh Data
+            </button>
+        </header>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-3 gap-6 mb-8">
+            <div class="bg-gray-800 p-6 rounded-lg border border-gray-700 shadow-lg">
+                <h3 class="text-gray-400 text-sm uppercase tracking-wide">Total Logged Threats</h3>
+                <p id="kpi-total" class="text-4xl font-bold mt-2 text-white">0</p>
+            </div>
+            <div class="bg-gray-800 p-6 rounded-lg border border-red-900/50 shadow-lg">
+                <h3 class="text-gray-400 text-sm uppercase tracking-wide">Active Critical Alerts</h3>
+                <p id="kpi-critical" class="text-4xl font-bold mt-2 text-red-500">0</p>
+            </div>
+            <div class="bg-gray-800 p-6 rounded-lg border border-green-900/50 shadow-lg">
+                <h3 class="text-gray-400 text-sm uppercase tracking-wide">Successfully Mitigated</h3>
+                <p id="kpi-mitigated" class="text-4xl font-bold mt-2 text-green-500">0</p>
+            </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden shadow-xl">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-gray-900 text-gray-400 uppercase text-xs tracking-wider">
+                        <th class="p-4 border-b border-gray-700">ID</th>
+                        <th class="p-4 border-b border-gray-700">Time Reported</th>
+                        <th class="p-4 border-b border-gray-700">Threat Type</th>
+                        <th class="p-4 border-b border-gray-700">Severity</th>
+                        <th class="p-4 border-b border-gray-700">Source IP</th>
+                        <th class="p-4 border-b border-gray-700">Status</th>
+                        <th class="p-4 border-b border-gray-700">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="incident-table-body" class="text-sm">
+                    <!-- JavaScript will inject rows here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Color mapping for severities
+        const severityColors = {
+            'Critical': 'bg-red-500/20 text-red-400 border-red-500/50',
+            'High': 'bg-orange-500/20 text-orange-400 border-orange-500/50',
+            'Medium': 'bg-yellow-500/20 text-yellow-400 border-yellow-500/50',
+            'Low': 'bg-blue-500/20 text-blue-400 border-blue-500/50'
+        };
+
+        async function loadIncidents() {
+            try {
+                // Fetch data from your Python backend
+                const response = await fetch('/incidents');
+                const data = await response.json();
+                
+                const tableBody = document.getElementById('incident-table-body');
+                tableBody.innerHTML = ''; // Clear old data
+                
+                let kpiTotal = data.length;
+                let kpiCritical = 0;
+                let kpiMitigated = 0;
+
+                data.forEach(incident => {
+                    // Update KPIs
+                    if (incident.severity_level === 'Critical' && incident.status !== 'Mitigated') kpiCritical++;
+                    if (incident.status === 'Mitigated') kpiMitigated++;
+
+                    const badgeColor = severityColors[incident.severity_level] || 'bg-gray-500/20 text-gray-400';
+                    const isMitigated = incident.status === 'Mitigated';
+                    
+                    // Build the row HTML
+                    const row = `
+                        <tr class="hover:bg-gray-700/50 transition border-b border-gray-700/50 ${isMitigated ? 'opacity-50' : ''}">
+                            <td class="p-4">#${incident.incident_id}</td>
+                            <td class="p-4 text-gray-400">${new Date(incident.reported_at).toLocaleString()}</td>
+                            <td class="p-4 font-medium">${incident.threat_name || 'Unknown (ID: '+incident.threat_type_id+')'}</td>
+                            <td class="p-4"><span class="px-2 py-1 rounded text-xs border ${badgeColor}">${incident.severity_level || 'Unknown'}</span></td>
+                            <td class="p-4 font-mono text-gray-400">${incident.source_ip || 'N/A'}</td>
+                            <td class="p-4">${incident.status}</td>
+                            <td class="p-4">
+                                ${!isMitigated ? 
+                                `<button onclick="resolveIncident(${incident.incident_id})" class="text-xs bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded shadow">Mitigate</button>` 
+                                : '<span class="text-green-500 text-xs flex items-center">✓ Secured</span>'}
+                            </td>
+                        </tr>
+                    `;
+                    tableBody.innerHTML += row;
+                });
+
+                // Set KPIs on screen
+                document.getElementById('kpi-total').innerText = kpiTotal;
+                document.getElementById('kpi-critical').innerText = kpiCritical;
+                document.getElementById('kpi-mitigated').innerText = kpiMitigated;
+
+            } catch (error) {
+                console.error("Error loading incidents:", error);
+            }
+        }
+
+        async function resolveIncident(id) {
+            const action = prompt("Enter mitigation notes (e.g., 'Isolated server and ran antivirus'):");
+            if (!action) return; // User cancelled
+
+            try {
+                const response = await fetch(`/incidents/${id}/resolve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action_taken: action })
+                });
+
+                if (response.ok) {
+                    loadIncidents(); // Reload the table automatically
+                } else {
+                    alert("Failed to resolve incident. Check the server logs.");
+                }
+            } catch (error) {
+                console.error("Error resolving incident:", error);
+            }
+        }
+
+        // Load data immediately when the page opens
+        window.onload = loadIncidents;
+    </script>
+</body>
+</html>
